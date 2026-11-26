@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>카운트인 플레이어</title>
+<style>
+  :root {
+    --bg: #14161a; --panel: #1d2026; --line: #2c313a; --text: #e9ebef; --dim: #8b93a1;
+    --accent: #ffb020; --accent-ink: #1a1300; --beat-off: #2c313a; --danger: #ff6b5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 16px; letter-spacing: -0.01em; }
+  h1 small { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .warn {
+    display: none; background: #3a2412; border: 1px solid #7a4a1c; color: #ffd9a8;
+    padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; font-size: 13.5px;
+  }
+  .warn code { background: #00000040; padding: 1px 5px; border-radius: 4px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type=text], input[type=number] {
+    background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 10px 12px; font: inherit; min-width: 0;
+  }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #url { flex: 1 1 320px; }
+  button {
+    font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+    color: var(--text); padding: 10px 14px; cursor: pointer; white-space: nowrap;
+  }
+  button:hover:not(:disabled) { border-color: #4a5160; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .stage {
+    position: relative; margin: 14px 0; aspect-ratio: 16 / 9; background: #000;
+    border-radius: 12px; overflow: hidden; border: 1px solid var(--line);
+  }
+  .stage iframe, #player { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .placeholder {
+    position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim);
+    text-align: center; padding: 20px;
+  }
+  .overlay {
+    position: absolute; inset: 0; display: none; place-items: center;
+    background: #000000b0; pointer-events: none;
+  }
+  .overlay.on { display: grid; }
+  .overlay span {
+    font-size: clamp(90px, 26vw, 220px); font-weight: 800; color: var(--accent);
+    font-variant-numeric: tabular-nums; line-height: 1;
+  }
+  .overlay span.pop { animation: pop .18s ease-out; }
+  @keyframes pop { from { transform: scale(1.35); opacity: .5; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .overlay span.pop { animation: none; } }
+  .beats { display: flex; gap: 8px; margin-bottom: 14px; }
+  .beats i { flex: 1; height: 10px; border-radius: 5px; background: var(--beat-off); }
+  .beats i.on { background: var(--accent); }
+  .go {
+    background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+    font-weight: 700; font-size: 17px; padding: 14px 22px; flex: 1 1 220px;
+  }
+  .go.cancel { background: transparent; color: var(--danger); border-color: var(--danger); }
+  .settings {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;
+    margin-top: 16px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .settings label { display: block; color: var(--dim); font-size: 12.5px; margin-bottom: 4px; }
+  .settings input[type=number] { width: 100%; background: var(--bg); }
+  .settings input[type=range] { width: 100%; accent-color: var(--accent); }
+  .inline { display: flex; gap: 6px; }
+  .inline input { flex: 1; }
+  .inline button { padding: 8px 10px; }
+  #status { color: var(--dim); font-size: 13.5px; margin-top: 12px; min-height: 1.5em; }
+  .hint { color: var(--dim); font-size: 12.5px; margin-top: 14px; }
+  .now { color: var(--dim); font-size: 13.5px; margin-top: 12px; min-height: 1.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now b { color: var(--text); font-weight: 600; }
+  .lib { margin-top: 22px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .lib h2 { font-size: 16px; margin: 0 0 12px; }
+  .lib select, .lib input[type=text] { background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; font: inherit; min-width: 0; }
+  .lib button { padding: 8px 12px; background: var(--bg); }
+  .lib .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 10px; }
+  .chip { border-radius: 999px; padding: 6px 12px !important; font-size: 13.5px; }
+  .chip[aria-pressed=true] { background: var(--accent) !important; color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+  .chip span { opacity: .7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .ftools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
+  .ftools button { padding: 5px 10px; font-size: 13px; }
+  .songs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .song { display: flex; gap: 10px; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  .song.cur { border-color: var(--accent); }
+  .song .open { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; border: 0; padding: 0; background: none; white-space: normal; }
+  .song img { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; background: #000; flex: none; }
+  .song .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .song .m { display: block; color: var(--dim); font-size: 12.5px; }
+  .song .txt { min-width: 0; }
+  .song select { max-width: 120px; font-size: 13px; padding: 6px 8px; }
+  .song .del { color: var(--danger); font-size: 13px; padding: 6px 10px; }
+  .empty { color: var(--dim); font-size: 13.5px; padding: 14px 4px; }
+  .backup { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+  .backup button, .backup label { font-size: 12.5px; padding: 5px 10px; color: var(--dim); }
+  .backup label { border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: var(--bg); }
+  .backup input { display: none; }
+  @media (max-width: 560px) { .song { flex-wrap: wrap; } .song .open { flex-basis: 100%; } }
+  kbd { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: inherit; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>카운트인 플레이어 <small>박자를 세고 나서 유튜브 재생</small></h1>
+
+  <div class="warn" id="fileWarn">
+    이 파일을 더블클릭(<code>file://</code>)으로 열면 유튜브가 재생을 막습니다(오류 153).
+    폴더에서 <code>python -m http.server 8000</code> 실행 후 <code>http://localhost:8000/countin-player.html</code> 로 열거나, 웹 호스팅에 올려서 사용하세요.
+  </div>
+
+  <form class="row" id="loadForm">
+    <input type="text" id="url" placeholder="유튜브 링크 붙여넣기 (https://youtu.be/...)" autocomplete="off" spellcheck="false">
+    <button type="submit">불러오기</button>
+  </form>
+
+  <div class="stage">
+    <div class="placeholder" id="placeholder">유튜브 링크를 넣고 [불러오기]를 누르세요</div>
+    <div id="player"></div>
+    <div class="overlay" id="overlay"><span id="count">1</span></div>
+  </div>
+
+  <div class="now" id="now"></div>
+  <div class="beats" id="beats" style="margin-top:10px"></div>
+
+  <div class="row">
+    <button class="go" id="go" disabled>▶ 카운트 후 재생</button>
+    <button id="pause" disabled>일시정지</button>
+    <button id="rewind" disabled>시작 위치로 (R)</button>
+    <button id="scoreBtn" type="button">📄 악보보기</button>
+    <button id="unmuteBtn" style="display:none">🔊 소리 켜기</button>
+  </div>
+
+  <div class="settings">
+    <div style="grid-column: 1 / -1">
+      <label for="scoreUrl">악보 링크 (곡마다 저장됨)</label>
+      <input type="text" id="scoreUrl" placeholder="https://… 악보 이미지/PDF/페이지 주소" inputmode="url" autocomplete="off" spellcheck="false" style="width:100%;background:var(--bg)">
+    </div>
+    <div>
+      <label for="bpm">원곡 템포 (BPM) <span id="effBpm" style="color:var(--accent)"></span></label>
+      <div class="inline">
+        <input type="number" id="bpm" min="30" max="300" step="1" value="100">
+        <button type="button" id="tap" title="박자에 맞춰 여러 번 누르면 BPM 계산">탭</button>
+      </div>
+    </div>
+    <div>
+      <label for="beatsN">카운트 박 수</label>
+      <input type="number" id="beatsN" min="1" max="16" step="1" value="4">
+    </div>
+    <div>
+      <label for="start">시작 위치 (초 또는 분:초)</label>
+      <div class="inline">
+        <input type="text" id="start" value="0" inputmode="decimal">
+        <button type="button" id="useNow" title="현재 재생 위치를 시작 위치로">현재</button>
+      </div>
+    </div>
+    <div>
+      <label for="offset">싱크 보정 (ms) <span id="offsetV"></span></label>
+      <input type="number" id="offset" min="-1000" max="1000" step="10" value="0">
+    </div>
+    <div>
+      <label for="vol">클릭음 크기</label>
+      <input type="range" id="vol" min="0" max="1" step="0.05" value="0.6">
+    </div>
+  </div>
+
+  <div id="status" role="status" aria-live="polite"></div>
+  <details style="margin-top:8px"><summary style="color:var(--dim);font-size:12.5px;cursor:pointer">재생 로그 (끊김 문제 확인용)</summary><pre id="log" style="font-size:12px;color:var(--dim);white-space:pre-wrap;margin:6px 0 0"></pre></details>
+
+  <section class="lib">
+    <h2>내 노래</h2>
+    <div class="row">
+      <select id="saveFolder" aria-label="저장할 폴더"></select>
+      <button type="button" class="primary" id="saveSong" disabled>현재 곡 저장</button>
+      <form class="row" id="folderForm" style="margin-left:auto">
+        <input type="text" id="folderName" placeholder="새 폴더 이름" maxlength="30" aria-label="새 폴더 이름">
+        <button type="submit">폴더 추가</button>
+      </form>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="ftools" id="ftools"></div>
+    <ul class="songs" id="songs"></ul>
+    <div class="backup">
+      <button type="button" id="exportBtn">백업 내보내기</button>
+      <label>백업 가져오기<input type="file" id="importFile" accept="application/json,.json"></label>
+    </div>
+  </section>
+  <p class="hint">
+    <kbd>Space</kbd> 시작 → 정지 → 재시작 순환, 빠르게 두 번(따따)은 처음 위치로 (글자 입력 칸 제외) · <kbd>R</kbd> 또는 <kbd>Home</kbd> 시작 위치로 · 영상이 박자보다 늦게 시작하면 싱크 보정을 음수(예: -80)로, 빠르면 양수로 맞추세요.
+  </p>
+</main>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const el = {
+    url: $('url'), form: $('loadForm'), go: $('go'), pause: $('pause'), rewind: $('rewind'),
+    bpm: $('bpm'), beatsN: $('beatsN'), start: $('start'), offset: $('offset'), vol: $('vol'),
+    scoreUrl: $('scoreUrl'), tap: $('tap'), useNow: $('useNow'), status: $('status'), beats: $('beats'),
+    overlay: $('overlay'), count: $('count'), placeholder: $('placeholder')
+  };
+
+  if (location.protocol === 'file:') $('fileWarn').style.display = 'block';
+
+  // ---------- 설정 저장 ----------
+  const KEY = 'countin-player-v1';
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        url: el.url.value, bpm: el.bpm.value, beatsN: el.beatsN.value,
+        start: el.start.value, offset: el.offset.value, vol: el.vol.value, scoreUrl: el.scoreUrl.value
+      }));
+    } catch (e) {}
+  }
+  function restore() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!s) return;
+      for (const k of ['url', 'bpm', 'beatsN', 'start', 'offset', 'vol', 'scoreUrl']) if (s[k] != null) el[k].value = s[k];
+    } catch (e) {}
+  }
+  restore();
+  ['bpm', 'beatsN', 'start', 'offset', 'vol', 'scoreUrl'].forEach(k => el[k].addEventListener('change', onSettings));
+  function onSettings() { save(); syncCurrentSong(); updateEff(); }
+  el.bpm.addEventListener('input', updateEff);
+
+  // ---------- 값 읽기 ----------
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const getBpm = () => clamp(parseFloat(el.bpm.value) || 100, 30, 300);
+  // 유튜브 재생 속도에 맞춘 실제 카운트 템포 (원곡 BPM × 재생 속도)
+  function getRate() { try { return (player && player.getPlaybackRate && player.getPlaybackRate()) || 1; } catch (e) { return 1; } }
+  const getEffBpm = () => clamp(getBpm() * getRate(), 10, 600);
+  function updateEff() {
+    const r = getRate();
+    $('effBpm').textContent = Math.abs(r - 1) > 0.001 ? '→ 카운트 ' + Math.round(getBpm() * r) + ' BPM (' + r + '배속)' : '';
+  }
+  const getBeats = () => clamp(parseInt(el.beatsN.value, 10) || 4, 1, 16);
+  const getOffset = () => clamp(parseFloat(el.offset.value) || 0, -1000, 1000);
+  function parseTime(str) {
+    str = String(str || '').trim();
+    if (!str) return 0;
+    if (str.includes(':')) {
+      return str.split(':').reduce((acc, p) => acc * 60 + (parseFloat(p) || 0), 0);
+    }
+    const m = str.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s?)?$/i);
+    if (m && (m[1] || m[2] || m[3])) return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+    return parseFloat(str) || 0;
+  }
+  const getStart = () => Math.max(0, parseTime(el.start.value));
+
+  function parseYouTube(input) {
+    input = input.trim();
+    if (/^[\w-]{11}$/.test(input)) return { id: input, t: null };
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(input) ? input : 'https://' + input); } catch (e) { return null; }
+    const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
+    let id = null;
+    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.pathname === '/watch') id = u.searchParams.get('v');
+      else {
+        const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/);
+        if (m) id = m[1];
+      }
+    }
+    if (!id || !/^[\w-]{11}$/.test(id)) return null;
+    const t = u.searchParams.get('t') || u.searchParams.get('start');
+    return { id, t: t ? parseTime(t) : null };
+  }
+
+  // ---------- 박자 표시 ----------
+  function drawBeats(active) {
+    const n = getBeats();
+    if (el.beats.children.length !== n) {
+      el.beats.innerHTML = '';
+      for (let i = 0; i < n; i++) el.beats.appendChild(document.createElement('i'));
+    }
+    [...el.beats.children].forEach((d, i) => d.classList.toggle('on', i < active));
+  }
+  drawBeats(0);
+  el.beatsN.addEventListener('input', () => drawBeats(0));
+
+  const setStatus = msg => { el.status.textContent = msg; };
+
+  // ---------- 클릭음 ----------
+  let ctx = null;
+  function audio() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function click(at, accent) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.value = accent ? 1568 : 1047;
+    const v = parseFloat(el.vol.value) * 0.5;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(Math.max(v, 0.0002), at + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+    o.connect(g).connect(ctx.destination);
+    o.start(at); o.stop(at + 0.09);
+    return o;
+  }
+
+  // ---------- 라이브러리 (폴더 / 저장한 노래 / 마지막 재생) ----------
+  const LKEY = 'countin-library-v1';
+  let lib = { folders: [], songs: [], last: null };
+  try {
+    const raw = JSON.parse(localStorage.getItem(LKEY) || 'null');
+    if (raw && Array.isArray(raw.folders) && Array.isArray(raw.songs)) lib = { folders: raw.folders, songs: raw.songs, last: raw.last || null };
+  } catch (e) {}
+  function persist() {
+    try { localStorage.setItem(LKEY, JSON.stringify(lib)); return true; }
+    catch (e) { setStatus('저장 실패: 브라우저 저장소를 쓸 수 없습니다.'); return false; }
+  }
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const fmtTime = s => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+  let curVid = null, curSongId = null, curTitle = '', selFolder = 'all', landing = false;
+  let armed = null; // 두 번 눌러 삭제 확인
+
+  const curSettings = () => ({ bpm: getBpm(), beats: getBeats(), start: getStart(), offset: getOffset(), score: el.scoreUrl.value.trim() });
+  const findSong = id => lib.songs.find(s => s.id === id);
+
+  function syncCurrentSong() {
+    const s = curSongId && findSong(curSongId);
+    if (!s) return;
+    Object.assign(s, curSettings());
+    persist(); renderLib();
+  }
+  function rememberLast() {
+    if (!curVid) return;
+    lib.last = Object.assign({ vid: curVid, songId: curSongId, title: curTitle }, curSettings());
+    persist();
+  }
+  function showNow() {
+    const n = $('now'); n.textContent = '';
+    if (!curVid) return;
+    if (landing) n.append('마지막 재생 · ');
+    const b = document.createElement('b'); b.textContent = curTitle || '불러오는 중…'; n.append(b);
+  }
+  function onVideoReady() {
+    const s = curSongId && findSong(curSongId);
+    if (s && curTitle && s.title !== curTitle) { s.title = curTitle; persist(); renderLib(); }
+    showNow();
+  }
+  function applySettings(o) {
+    el.bpm.value = String(o.bpm); el.beatsN.value = String(o.beats);
+    el.start.value = String(o.start); el.offset.value = String(o.offset);
+    el.scoreUrl.value = o.score || '';
+    el.url.value = 'https://youtu.be/' + o.vid;
+    drawBeats(0); save();
+  }
+  function openSong(s) {
+    applySettings(s);
+    curSongId = s.id;
+    loadVideo(s.vid, s.start);
+    curTitle = s.title || ''; showNow(); renderLib();
+  }
+
+  function folderOptions(sel, value) {
+    sel.textContent = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '미분류'; sel.appendChild(o0);
+    lib.folders.forEach(f => { const o = document.createElement('option'); o.value = f.id; o.textContent = f.name; sel.appendChild(o); });
+    sel.value = value || '';
+  }
+  function btn(text, cls, fn) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+    if (cls) b.className = cls; b.addEventListener('click', fn); return b;
+  }
+  function confirmTwice(key, fn) {
+    if (armed === key) { armed = null; fn(); } else { armed = key; renderLib(); }
+  }
+
+  function renderLib() {
+    // 저장 폴더 선택
+    const sf = $('saveFolder'), keep = sf.value;
+    folderOptions(sf, selFolder !== 'all' && selFolder !== 'none' ? selFolder : keep);
+
+    // 폴더 칩
+    const chips = $('chips'); chips.textContent = '';
+    const addChip = (id, name, count) => {
+      const b = btn(name, 'chip', () => { selFolder = id; armed = null; renderLib(); });
+      b.setAttribute('aria-pressed', String(selFolder === id));
+      const c = document.createElement('span'); c.textContent = count; b.appendChild(c);
+      chips.appendChild(b);
+    };
+    const none = lib.songs.filter(s => !s.folderId).length;
+    addChip('all', '전체', lib.songs.length);
+    lib.folders.forEach(f => addChip(f.id, f.name, lib.songs.filter(s => s.folderId === f.id).length));
+    if (none && lib.folders.length) addChip('none', '미분류', none);
+
+    // 선택한 폴더 도구
+    const ft = $('ftools'); ft.textContent = '';
+    const folder = lib.folders.find(f => f.id === selFolder);
+    if (folder) {
+      const inp = document.createElement('input'); inp.type = 'text'; inp.value = folder.name; inp.maxLength = 30;
+      inp.setAttribute('aria-label', '폴더 이름'); inp.style.padding = '5px 8px'; inp.style.fontSize = '13px';
+      ft.appendChild(inp);
+      ft.appendChild(btn('이름 변경', '', () => {
+        const v = inp.value.trim(); if (!v) return;
+        folder.name = v; persist(); renderLib();
+      }));
+      ft.appendChild(btn(armed === 'f' + folder.id ? '한 번 더 누르면 삭제 (노래는 미분류로)' : '폴더 삭제', 'del', () =>
+        confirmTwice('f' + folder.id, () => {
+          lib.songs.forEach(s => { if (s.folderId === folder.id) s.folderId = null; });
+          lib.folders = lib.folders.filter(f => f.id !== folder.id);
+          selFolder = 'all'; persist(); renderLib();
+        })));
+    }
+
+    // 노래 목록
+    const ul = $('songs'); ul.textContent = '';
+    const list = lib.songs.filter(s => selFolder === 'all' ? true : selFolder === 'none' ? !s.folderId : s.folderId === selFolder);
+    if (!list.length) {
+      const d = document.createElement('li'); d.className = 'empty';
+      d.textContent = lib.songs.length ? '이 폴더에는 저장한 노래가 없습니다.' : '링크를 불러온 뒤 [현재 곡 저장]을 누르면 여기에 쌓입니다.';
+      ul.appendChild(d);
+    }
+    list.forEach(s => {
+      const li = document.createElement('li'); li.className = 'song' + (s.id === curSongId ? ' cur' : '');
+      const open = document.createElement('button'); open.type = 'button'; open.className = 'open';
+      open.addEventListener('click', () => { landing = false; openSong(s); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      const img = document.createElement('img'); img.loading = 'lazy'; img.alt = '';
+      img.src = 'https://i.ytimg.com/vi/' + s.vid + '/mqdefault.jpg';
+      const txt = document.createElement('span'); txt.className = 'txt';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = s.title || s.vid;
+      const m = document.createElement('span'); m.className = 'm';
+      m.textContent = s.bpm + ' BPM · ' + s.beats + '박' + (s.start ? ' · ' + fmtTime(s.start) + '부터' : '') + (s.score ? ' · 악보 있음' : '');
+      txt.append(t, m); open.append(img, txt); li.appendChild(open);
+
+      const mv = document.createElement('select'); mv.setAttribute('aria-label', '폴더 이동');
+      folderOptions(mv, s.folderId);
+      mv.addEventListener('change', () => { s.folderId = mv.value || null; persist(); renderLib(); });
+      li.appendChild(mv);
+      li.appendChild(btn(armed === 's' + s.id ? '삭제 확인' : '삭제', 'del', () =>
+        confirmTwice('s' + s.id, () => {
+          lib.songs = lib.songs.filter(x => x.id !== s.id);
+          if (curSongId === s.id) curSongId = null;
+          persist(); renderLib();
+        })));
+      ul.appendChild(li);
+    });
+  }
+
+  $('saveSong').addEventListener('click', function () {
+    if (!curVid) return;
+    const folderId = $('saveFolder').value || null;
+    let s = lib.songs.find(x => x.vid === curVid && (x.folderId || null) === folderId);
+    if (s) Object.assign(s, curSettings(), { title: curTitle || s.title });
+    else {
+      s = Object.assign({ id: uid(), vid: curVid, title: curTitle, folderId: folderId, addedAt: Date.now() }, curSettings());
+      lib.songs.unshift(s);
+    }
+    curSongId = s.id;
+    if (folderId && selFolder !== 'all') selFolder = folderId;
+    if (persist()) setStatus('저장했습니다: ' + (s.title || s.vid));
+    renderLib();
+  });
+  $('folderForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    const name = $('folderName').value.trim();
+    if (!name) return;
+    const f = { id: uid(), name: name };
+    lib.folders.push(f); selFolder = f.id; $('folderName').value = '';
+    persist(); renderLib();
+  });
+  $('exportBtn').addEventListener('click', function () {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(lib, null, 2)], { type: 'application/json' }));
+    a.download = 'countin-library.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('importFile').addEventListener('change', function () {
+    const file = this.files[0]; this.value = '';
+    if (!file) return;
+    file.text().then(function (txt) {
+      const d = JSON.parse(txt);
+      if (!Array.isArray(d.folders) || !Array.isArray(d.songs)) throw new Error('format');
+      const fids = new Set(lib.folders.map(f => f.id)), sids = new Set(lib.songs.map(s => s.id));
+      d.folders.forEach(f => { if (f && f.id && f.name && !fids.has(f.id)) lib.folders.push({ id: String(f.id), name: String(f.name) }); });
+      d.songs.forEach(s => { if (s && s.id && /^[\w-]{11}$/.test(s.vid) && !sids.has(s.id)) lib.songs.push(s); });
+      persist(); renderLib(); setStatus('백업을 가져왔습니다.');
+    }).catch(() => setStatus('백업 파일을 읽지 못했습니다.'));
+  });
+
+  // ---------- 유튜브 플레이어 ----------
+  let player = null, apiReady = false, pendingLoad = null;
+  let ready = false, priming = false, primeTimer = null;
+
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    if (pendingLoad) { const p = pendingLoad; pendingLoad = null; loadVideo(p.id, p.start); }
+  };
+  (function loadApi() {
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => setStatus('유튜브 API를 불러오지 못했습니다. 네트워크/광고 차단 설정을 확인하세요.');
+    document.head.appendChild(s);
+  })();
+
+  function enable(on) {
+    el.go.disabled = !on; el.pause.disabled = !on; el.rewind.disabled = !on;
+  }
+
+  function finishPrime() {
+    if (!priming) return;
+    priming = false;
+    clearTimeout(primeTimer);
+    try { player.pauseVideo(); player.seekTo(getStart(), true); player.unMute(); } catch (e) {}
+    ready = true; enable(true);
+    try { curTitle = (player.getVideoData() || {}).title || ''; } catch (e) { curTitle = ''; }
+    onVideoReady(); updateEff();
+    setStatus('준비 완료 — [카운트 후 재생]을 누르세요.');
+  }
+
+  // 미리 음소거로 잠깐 재생해 버퍼를 채워 두면, 카운트 직후 지연 없이 시작됩니다.
+  function prime() {
+    priming = true;
+    setStatus('영상 준비 중…');
+    try { player.mute(); player.playVideo(); } catch (e) {}
+    primeTimer = setTimeout(finishPrime, 4000);
+  }
+
+  const STATE = { '-1': 'UNSTARTED', '0': 'ENDED', '1': 'PLAYING', '2': 'PAUSED', '3': 'BUFFERING', '5': 'CUED' };
+  const logLines = [];
+  function log(msg) {
+    const d = new Date(), z = (n, w) => String(n).padStart(w || 2, '0');
+    logLines.push(z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3) + ' ' + msg);
+    if (logLines.length > 40) logLines.shift();
+    $('log').textContent = logLines.join('\n');
+  }
+  function showUnmute(on) { $('unmuteBtn').style.display = on ? '' : 'none'; }
+  $('unmuteBtn').addEventListener('click', function () {
+    try { player.unMute(); } catch (e) {}
+    showUnmute(false); setStatus('소리 켬');
+  });
+
+  // 재생을 시작한 직후 영상이 스스로 멈추면(자동재생 정책/버퍼링 등) 몇 번 다시 재생을 시도합니다.
+  let expectPlay = false, playT = 0, retries = 0;
+  function onState(e) {
+    log('state ' + (STATE[e.data] || e.data));
+    if (priming && e.data === YT.PlayerState.PLAYING) finishPrime();
+    if (!expectPlay) return;
+    if (e.data === 0) { expectPlay = false; return; }
+    if ((e.data === 2 || e.data === -1 || e.data === 5) && Date.now() - playT < 6000 && retries < 3) {
+      retries++;
+      log('멈춤 감지 → 재시도 ' + retries);
+      setTimeout(function () {
+        if (!expectPlay) return;
+        try {
+          if (retries >= 2) { player.mute(); showUnmute(true); setStatus('소리 재생이 막혀 음소거로 재생합니다. [소리 켜기]를 누르세요.'); }
+          player.playVideo();
+        } catch (err) {}
+      }, 200);
+    }
+  }
+  function onAutoplayBlocked() {
+    log('autoplay blocked');
+    try { player.mute(); player.playVideo(); } catch (e) {}
+    showUnmute(true);
+    setStatus('브라우저가 소리 재생을 막아 음소거로 재생합니다. [소리 켜기]를 누르세요.');
+  }
+  function onError(e) {
+    log('error ' + e.data);
+    const map = {
+      2: '링크가 올바르지 않습니다.', 5: '이 영상은 재생할 수 없습니다.',
+      100: '영상을 찾을 수 없습니다(삭제/비공개).',
+      101: '소유자가 외부 재생을 막아 둔 영상입니다.', 150: '소유자가 외부 재생을 막아 둔 영상입니다.',
+      153: '유튜브가 재생을 거부했습니다(오류 153). file:// 대신 http(s) 주소로 열어 주세요.'
+    };
+    priming = false; clearTimeout(primeTimer); ready = false; enable(false);
+    setStatus(map[e.data] || ('재생 오류 (코드 ' + e.data + ')'));
+  }
+
+  function loadVideo(id, start) {
+    cancelCount();
+    ready = false; enable(false);
+    curVid = id; curTitle = '';
+    $('saveSong').disabled = false;
+    el.placeholder.style.display = 'none';
+    if (!apiReady) { pendingLoad = { id, start }; setStatus('유튜브 API 로딩 중…'); return; }
+    if (player && player.cueVideoById) {
+      player.cueVideoById({ videoId: id, startSeconds: start });
+      setTimeout(prime, 300);
+      return;
+    }
+    player = new YT.Player('player', {
+      videoId: id, width: '100%', height: '100%',
+      playerVars: { start: Math.floor(start), playsinline: 1, rel: 0, origin: location.origin },
+      events: { onReady: prime, onPlaybackRateChange: updateEff, onStateChange: onState, onError: onError, onAutoplayBlocked: onAutoplayBlocked }
+    });
+  }
+
+  el.form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    const p = parseYouTube(el.url.value);
+    if (!p) { setStatus('유튜브 링크를 인식하지 못했습니다.'); return; }
+    if (p.t != null) el.start.value = String(p.t);
+    save();
+    curSongId = null; landing = false;
+    if (p.id !== curVid) { el.scoreUrl.value = ''; save(); }
+    loadVideo(p.id, getStart());
+    renderLib();
+  });
+
+  // ---------- 카운트인 ----------
+  let counting = false, timers = [], oscs = [];
+
+  function cancelCount() {
+    expectPlay = false;
+    if (!counting) return;
+    counting = false;
+    timers.forEach(clearTimeout); timers = [];
+    oscs.forEach(o => { try { o.stop(); } catch (e) {} }); oscs = [];
+    el.overlay.classList.remove('on');
+    drawBeats(0);
+    el.go.textContent = '▶ 카운트 후 재생';
+    el.go.classList.remove('cancel');
+    setStatus('취소됨');
+  }
+
+  function startCount() {
+    if (!ready || counting) return;
+    expectPlay = false; showUnmute(false);
+    try { player.pauseVideo(); } catch (e) {}
+    const a = audio();
+    rememberLast();
+    const n = getBeats(), eff = getEffBpm(), iv = 60 / eff, lead = 0.12;
+    const t0 = a.currentTime + lead;
+    counting = true;
+    el.go.textContent = '■ 취소';
+    el.go.classList.add('cancel');
+    setStatus('카운트 중… (' + Math.round(eff) + ' BPM' + (Math.abs(getRate() - 1) > 0.001 ? ', ' + getRate() + '배속' : '') + ')');
+    drawBeats(0);
+
+    for (let i = 0; i < n; i++) {
+      oscs.push(click(t0 + i * iv, i === 0));
+      timers.push(setTimeout(function () {
+        el.overlay.classList.add('on');
+        el.count.textContent = String(i + 1);
+        el.count.classList.remove('pop'); void el.count.offsetWidth; el.count.classList.add('pop');
+        drawBeats(i + 1);
+      }, (lead + i * iv) * 1000));
+    }
+    // n박이 끝난 다음 박(= 다음 마디 첫 박)에 영상 시작
+    const playAt = Math.max(0, (lead + n * iv) * 1000 + getOffset());
+    timers.push(setTimeout(function () {
+      expectPlay = true; playT = Date.now(); retries = 0;
+      log('playVideo 호출');
+      try { player.unMute(); player.playVideo(); } catch (e) {}
+    }, playAt));
+    timers.push(setTimeout(function () {
+      counting = false; timers = []; oscs = [];
+      el.overlay.classList.remove('on');
+      drawBeats(0);
+      el.go.textContent = '▶ 카운트 후 재생';
+      el.go.classList.remove('cancel');
+      setStatus('재생 중');
+    }, (lead + n * iv) * 1000));
+  }
+
+  el.go.addEventListener('click', () => counting ? cancelCount() : startCount());
+  el.pause.addEventListener('click', function () {
+    cancelCount();
+    try { player.pauseVideo(); } catch (e) {}
+    setStatus('일시정지 — 다시 누르면 현재 위치에서 카운트 후 재생');
+  });
+  function rewind() {
+    if (!ready) return;
+    cancelCount();
+    try { player.pauseVideo(); player.seekTo(getStart(), true); } catch (e) {}
+    setStatus('시작 위치로 이동');
+  }
+  el.rewind.addEventListener('click', rewind);
+  el.useNow.addEventListener('click', function () {
+    if (!player || !player.getCurrentTime) return;
+    el.start.value = (Math.round(player.getCurrentTime() * 10) / 10).toString();
+    onSettings();
+  });
+
+  // ---------- 악보 보기 (새 탭) ----------
+  function openScore() {
+    const raw = el.scoreUrl.value.trim();
+    if (!raw) { setStatus('악보 링크를 먼저 입력하세요.'); el.scoreUrl.focus(); return; }
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch (e) { u = null; }
+    if (!u || !/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) {
+      setStatus('악보 링크가 올바르지 않습니다.'); el.scoreUrl.focus(); return;
+    }
+    const a = document.createElement('a');
+    a.href = u.href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    document.body.appendChild(a); a.click(); a.remove();
+    onSettings();
+    setStatus('악보를 새 탭에서 열었습니다.');
+  }
+  $('scoreBtn').addEventListener('click', openScore);
+  el.scoreUrl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); openScore(); } });
+
+  // ---------- 탭 템포 ----------
+  let taps = [];
+  el.tap.addEventListener('click', function () {
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2500) taps = [];
+    taps.push(now);
+    if (taps.length > 8) taps.shift();
+    if (taps.length >= 2) {
+      const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+      // 탭한 박자는 지금 들리는 속도 기준이므로 재생 속도로 나눠 원곡 BPM으로 저장
+      el.bpm.value = String(clamp(Math.round(60000 / avg / getRate()), 30, 300));
+      onSettings();
+    }
+  });
+
+  // ---------- 랜딩: 마지막에 재생한 곡 ----------
+  renderLib();
+  if (lib.last && /^[\w-]{11}$/.test(lib.last.vid || '')) {
+    landing = true;
+    const s = lib.last.songId && findSong(lib.last.songId);
+    if (s) openSong(s);
+    else {
+      applySettings(lib.last);
+      loadVideo(lib.last.vid, lib.last.start);
+      curTitle = lib.last.title || ''; showNow();
+    }
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if ((e.code === 'KeyR' || e.code === 'Home') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const t = e.target, tag = (t.tagName || '').toLowerCase();
+      if (tag === 'textarea' || (tag === 'input' && t.type === 'text')) return;
+      e.preventDefault();
+      if (!e.repeat) rewind();
+      return;
+    }
+    if (e.code !== 'Space') return;
+    if (e.repeat) { e.preventDefault(); return; }
+    const t = e.target, tag = (t.tagName || '').toLowerCase();
+    // 글자를 입력하는 칸에서만 스페이스를 그대로 둡니다.
+    if (tag === 'textarea' || (tag === 'input' && t.type === 'text')) return;
+    e.preventDefault();
+    if (tag === 'button' || tag === 'select') t.blur();
+    spaceAction();
+  });
+  // 스페이스: 1번 시작(카운트 후 재생) → 2번 정지 → 3번 재시작(멈춘 위치에서 카운트 후 재생)
+  // 빠르게 두 번 연속(따따): 시작 위치로 돌아가 1번 상태로 대기
+  let lastSpace = -1000;
+  function isPlaying() {
+    try { const st = player.getPlayerState(); return st === 1 || st === 3; } catch (e) { return false; }
+  }
+  function spaceAction() {
+    if (!ready) return;
+    const now = performance.now();
+    if (now - lastSpace < 350) { lastSpace = -1000; rewind(); setStatus('시작 위치로 — 스페이스를 누르면 처음부터 시작'); return; }
+    lastSpace = now;
+    if (counting) { cancelCount(); return; }
+    if (isPlaying()) {
+      expectPlay = false;
+      try { player.pauseVideo(); } catch (e) {}
+      setStatus('정지 — 스페이스: 이어서 카운트 후 재생 · 빠르게 두 번: 처음으로');
+      return;
+    }
+    startCount();
+  }
+  // 버튼에 포커스가 있을 때 스페이스를 떼면 그 버튼이 눌리는 것을 막습니다.
+  document.addEventListener('keyup', function (e) {
+    if (e.code === 'Space' && (e.target.tagName || '').toLowerCase() === 'button') e.preventDefault();
+  });
+  // 유튜브 영상을 클릭하면 키 입력이 영상 쪽으로 넘어가므로, 포커스를 페이지로 되돌립니다.
+  window.addEventListener('blur', function () {
+    setTimeout(function () {
+      const a = document.activeElement;
+      if (a && a.tagName === 'IFRAME') { a.blur(); window.focus(); }
+    }, 0);
+  });
+})();
+</script>
+</body>
+</html>
