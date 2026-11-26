@@ -106,6 +106,30 @@
   .backup label { border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: var(--bg); }
   .backup input { display: none; }
   @media (max-width: 560px) { .song { flex-wrap: wrap; } .song .open { flex-basis: 100%; } }
+  /* ---------- 반응형: 한 화면에 맞추기 ---------- */
+  main { padding-top: 16px; }
+  h1 { margin-bottom: 12px; }
+  .stage { margin: 10px auto; width: min(100%, calc((100svh - 300px) * 16 / 9)); min-width: min(100%, 280px); }
+  .left .row:last-child { margin-bottom: 4px; }
+  @media (min-width: 1000px) {
+    body { height: 100svh; overflow: hidden; }
+    main {
+      max-width: 1600px; height: 100svh; padding: 16px 20px;
+      display: grid; grid-template-columns: minmax(0, 1fr) 380px;
+      grid-template-rows: auto auto minmax(0, 1fr); column-gap: 20px;
+    }
+    main > h1, main > .warn { grid-column: 1 / -1; }
+    .left { min-height: 0; display: flex; flex-direction: column; }
+    .stage { width: min(100%, calc((100svh - 260px) * 16 / 9)); }
+    .right { min-height: 0; overflow-y: auto; padding-right: 4px; }
+    .right .settings { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .right .lib { margin-top: 14px; }
+  }
+  @media (max-height: 560px) and (min-width: 1000px) {
+    h1 small { display: none; }
+    .stage { width: min(100%, calc((100svh - 220px) * 16 / 9)); }
+    .go { padding: 10px 18px; }
+  }
   kbd { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: inherit; font-size: 12px; }
 </style>
 </head>
@@ -118,6 +142,7 @@
     폴더에서 <code>python -m http.server 8000</code> 실행 후 <code>http://localhost:8000/countin-player.html</code> 로 열거나, 웹 호스팅에 올려서 사용하세요.
   </div>
 
+  <div class="left">
   <form class="row" id="loadForm">
     <input type="text" id="url" placeholder="유튜브 링크 붙여넣기 (https://youtu.be/...)" autocomplete="off" spellcheck="false">
     <button type="submit">불러오기</button>
@@ -139,6 +164,9 @@
     <button id="scoreBtn" type="button">📄 악보보기</button>
     <button id="unmuteBtn" style="display:none">🔊 소리 켜기</button>
   </div>
+  </div>
+
+  <div class="right">
 
   <div class="settings">
     <div style="grid-column: 1 / -1">
@@ -197,6 +225,7 @@
   <p class="hint">
     <kbd>Space</kbd> 시작 → 정지 → 재시작 순환, 빠르게 두 번(따따)은 처음 위치로 (글자 입력 칸 제외) · <kbd>R</kbd> 또는 <kbd>Home</kbd> 시작 위치로 · 영상이 박자보다 늦게 시작하면 싱크 보정을 음수(예: -80)로, 빠르면 양수로 맞추세요.
   </p>
+  </div>
 </main>
 
 <script>
